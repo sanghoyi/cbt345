@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'index_eink.html'
+      - 'index.html'
       - 'app.js'
       - 'data*.js'
       - '.github/workflows/build-apk.yml'
@@ -74,8 +74,8 @@ jobs:
                   applicationId 'com.skei.haegisa'
                   minSdk 29
                   targetSdk 34
-                  versionCode 2
-                  versionName '1.1'
+                  versionCode 3
+                  versionName '1.2'
               }
  
               signingConfigs {
@@ -280,7 +280,42 @@ jobs:
           HAEGISA_EOF
           echo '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' | base64 -d > android/keystore.jks
           cp icon-192.png android/app/src/main/res/drawable/ic_launcher.png
-          cp index_eink.html android/app/src/main/assets/www/index.html
+          cat index.html - > android/app/src/main/assets/www/index.html <<'PASTEL_EOF'
+          <script>document.documentElement.setAttribute('data-theme','light');</script>
+          <style id="pastel">
+          @media screen{
+          :root[data-theme="light"]{
+            --bg:#f8f5fc; --paper:#fffdfb; --ink:#38354a; --muted:#6c6884; --line:#e5def0;
+            --navy:#53639f; --navy-soft:#e7ebfc; --omr:#b0603a; --omr-soft:#ffeadc;
+            --ok:#2c7353; --ok-soft:#daf4e6; --bad:#aa4658; --bad-soft:#fde2e7; color-scheme:light}
+          .panel,.grade,.catbtn,.step,.faq,.notice{border-radius:16px}
+          .btn,.chip,.opt,.rbtn,.cell{border-radius:12px}
+          .chip{border-radius:999px}
+          .btn.primary,.btn.pri,.chip[aria-pressed="true"],.ntab[aria-pressed="true"],.step .num{background:#cdd6fa;border-color:#aebcf0;color:#2f3766}
+          .chip[aria-pressed="true"] .cb{background:#fffdfb;color:#2f3766}
+          .btn.warn{background:#ffd9c2;border-color:#f5bd9a;color:#6e3618}
+          .opt{border-color:#e5def0}
+          .opt:hover{border-color:#aebcf0}
+          .opt.sel{background:#ffeadc;border-color:#f5b58d}
+          .opt.sel .mk{background:#ffd0b0;border-color:#f0a97c;color:#6e3618}
+          .opt.right{background:#daf4e6;border-color:#8fd6b2}
+          .opt.right .mk{background:#b4e8cd;border-color:#74c79c;color:#1d543b}
+          .opt.wrong{background:#fde2e7;border-color:#f3a9b6}
+          .opt.wrong .mk{background:#f9c6cf;border-color:#e98d9d;color:#77293a}
+          .cell.done{border-color:#f5bd9a} .cell.r{border-color:#8fd6b2} .cell.w{border-color:#f3a9b6}
+          .pc.ok{border-color:#8fd6b2} .pc.no{border-color:#f3a9b6} .pc.part{border-color:#f5bd9a}
+          .expl{border-top-color:#cdd6fa}
+          .extip{border-left-color:#f5bd9a}
+          .bar span{background:#aebcf0} .bar span.low{background:#f3a9b6}
+          .cbar span{background:#9fdcbc}
+          .rbtn.again{background:#fde2e7;border-color:#f3a9b6} .rbtn.hard{background:#ffeadc;border-color:#f5bd9a} .rbtn.good{background:#daf4e6;border-color:#8fd6b2}
+          .g1,.g7,.g8{--gc:#a95468}.g2,.g9,.g10{--gc:#3b7890}.g3,.g11,.g12{--gc:#37796a}.g4,.g13,.g14{--gc:#5069a6}.g5,.g15,.g16,.g17,.g18{--gc:#a8603a}.g6,.g19,.g20{--gc:#775a9f}
+          .grade{background:color-mix(in srgb,var(--gc) 11%,#fffdfb);border-color:color-mix(in srgb,var(--gc) 28%,#fff);border-top-color:color-mix(in srgb,var(--gc) 55%,#fff)}
+          .catbtn{background:color-mix(in srgb,var(--cc,#53639f) 11%,#fffdfb);border-color:color-mix(in srgb,var(--cc,#53639f) 28%,#fff);border-top-color:color-mix(in srgb,var(--cc,#53639f) 55%,#fff)}
+          .c-sh{--cc:#5069a6}.c-eh{--cc:#3b7890}.c-sg{--cc:#775a9f}.c-eg{--cc:#a8603a}.c-sm{--cc:#37796a}
+          }
+          </style>
+          PASTEL_EOF
           cp app.js android/app/src/main/assets/www/
           cp data*.js android/app/src/main/assets/www/
           sed -i 's/인쇄는 PC 크롬에서 이 파일을 열었을 때 동작합니다\./인쇄하기를 누르고 "PDF로 저장"을 고르면 파일이 됩니다./' android/app/src/main/assets/www/app.js
