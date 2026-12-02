@@ -10,6 +10,31 @@ const qid = q => `${q.y}-${q.s}-${q.sub}-${q.n}`;
 DATA.forEach(q => q.id = qid(q));
 const BYID = Object.fromEntries(DATA.map(q => [q.id, q]));
 const EXPL = window.CBT_EXPL || {};
+/* ---------- 중복 / 비중복 문제 묶기 (모든 년도·회차 통합) ---------- */
+const DUP_ON = ['6'].includes(String(G.g));   // 다른 급수에도 켜려면 이 목록에 급수 번호를 추가 (예: ['4','5','6'])
+let DUPQ = [], UNIQQ = [];
+(function buildDup(){
+  if(!DUP_ON) return;
+  const nz = t => String(t==null?'':t).replace(/[\s\u0001-\u0010·ㆍ.,()「」\[\]"'`~!?:;]/g,'');
+  const key = q => {
+    const plain = !q.full && !q.pua && nz(q.q) && q.o.length>=2 && q.o.every(o=>nz(o));
+    if(!plain) return q.img && q.img.length ? 'img:'+q.img.join(',')+'#'+q.a : 'id:'+q.id;   // 그림·특수문자 문제는 같은 그림일 때만 같은 문제로 봄
+    return nz(q.q)+'|'+q.o.map(nz).sort().join('|')+'#'+nz(q.o[q.a]);   // 문제문 + 보기(순서 무관) + 정답이 같으면 같은 문제
+  };
+  const groups = new Map();
+  DATA.forEach(q=>{ const k=key(q); if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(q); });
+  groups.forEach(arr=>{
+    arr.sort((a,b)=> b.y.localeCompare(a.y) || b.s-a.s || SUBS.indexOf(a.sub)-SUBS.indexOf(b.sub) || a.n-b.n);
+    const rep = arr[0];                       // 가장 최근에 나온 문제를 대표로 사용
+    rep.dn = arr.length;
+    rep.dw = arr.map(x=>`${x.y} 제${x.s}회 ${x.sub} ${x.n}번`);
+    (arr.length>1 ? DUPQ : UNIQQ).push(rep);
+  });
+  const ord = (a,b)=> SUBS.indexOf(a.sub)-SUBS.indexOf(b.sub) || a.y.localeCompare(b.y) || a.s-b.s || a.n-b.n;
+  DUPQ.sort((a,b)=> b.dn-a.dn || ord(a,b));   // 많이 나온 문제부터
+  UNIQQ.sort(ord);
+})();
+const isSetKind = () => ex && (ex.kind==='dup' || ex.kind==='uniq');
 function explHTML(q){
   const e = EXPL[q.id]; if(!e) return '';
   const nl = s => fmt(s).replace(/\n/g,'<br>');
@@ -65,10 +90,11 @@ function updateNoteCount(){ const n = Object.keys(store.wrong).length + Object.k
 
 /* ---------- HOME ---------- */
 const years = [...new Set(DATA.map(q => q.y))].sort().reverse();
-let sel = { y: years[0], s: new Set([1]), sub: new Set(SUBS), mode: 'exam', shuffle: false };
+let sel = { y: years[0], s: new Set([1]), sub: new Set(SUBS), mode: 'exam', shuffle: false, set: null };
 function sessionsOf(y){ return [...new Set(DATA.filter(q => q.y === y).map(q => q.s))].sort(); }
 
 function pool(){
+  if(sel.set) return (sel.set==='dup'?DUPQ:UNIQQ).filter(q => sel.sub.has(q.sub));
   return DATA.filter(q => q.y === sel.y && sel.s.has(q.s) && sel.sub.has(q.sub));
 }
 function home(){
@@ -81,9 +107,9 @@ function home(){
   app.innerHTML = `
   <div class="home">
     <section class="panel">
-      <div class="field"><div class="label">연도</div><div class="chips" id="cY">
+      <div class="field"${sel.set?' style="opacity:.4"':''}><div class="label">연도</div><div class="chips" id="cY">
         ${years.map(y=>{ const d=sessionsOf(y).filter(s=>sessInfo(y,s).state!=='none').length; return `<button class="chip" aria-pressed="${y===sel.y}" data-y="${y}">${y}년${d?`<span class="cb">${d}/${sessionsOf(y).length}</span>`:''}</button>`; }).join('')}</div></div>
-      <div class="field"><div class="label">회차 (여러 개 선택 가능)</div><div class="chips" id="cS">
+      <div class="field"${sel.set?' style="opacity:.4"':''}><div class="label">회차 (여러 개 선택 가능)</div><div class="chips" id="cS">
         ${ss.map(s=>{ const i=sessInfo(sel.y,s); const b=i.state==='none'?'':(i.state==='part'?`${i.n}/${SUBS.length}`:`${i.avg}점`); return `<button class="chip" aria-pressed="${sel.s.has(s)}" data-s="${s}">제${s}회${b?`<span class="cb">✓ ${b}</span>`:''}</button>`; }).join('')}
         <button class="chip" data-s="all">전체</button></div></div>
       <div class="field"><div class="label">과목</div><div class="chips" id="cSub">
@@ -93,7 +119,13 @@ function home(){
         <button class="chip" aria-pressed="${sel.mode==='exam'}" data-m="exam">실전 모드 · 다 풀고 채점</button>
         <button class="chip" aria-pressed="${sel.mode==='practice'}" data-m="practice">연습 모드 · 한 문제씩 정답 확인</button>
         <button class="chip" aria-pressed="${sel.shuffle}" id="shuf">문제 순서 섞기</button>
-      </div></div>
+      </div>
+      ${DUP_ON?`<div class="chips" id="cSet" style="margin-top:8px">
+        <button class="chip" aria-pressed="${sel.set==='dup'}" data-set="dup">모든 년도 기출 · 중복 문제 풀어보기 <span class="cb">${DUPQ.length}</span></button>
+        <button class="chip" aria-pressed="${sel.set==='uniq'}" data-set="uniq">모든 년도 기출 · 비중복 문제 풀어보기 <span class="cb">${UNIQQ.length}</span></button>
+      </div>
+      ${sel.set?`<p class="small" style="margin:8px 0 0">${sel.set==='dup'?'2번 이상 출제된 문제':'한 번만 출제된 문제'}를 연도·회차 상관없이 한꺼번에 풉니다. 같은 문제는 한 번만 나오며, 과목은 위에서 고를 수 있습니다. 한 번 더 누르면 해제됩니다.</p>`:''}`:''}
+      </div>
       <div class="startbar">
         <button class="btn primary" id="start">시험 시작</button>
         <span class="count" id="cnt"></span>
@@ -135,7 +167,7 @@ function home(){
     document.getElementById('runDel').onclick=()=>{ if(confirm('풀던 기록을 지우고 처음부터 할까요?')){ clearRun(); home(); } }; }
   const cnt = () => { document.getElementById('cnt').textContent = `${pool().length}문항`; };
   cnt();
-  app.querySelectorAll('.pc[data-py]').forEach(c=>c.onclick=()=>{ sel.y=c.dataset.py; sel.s=new Set([+c.dataset.ps]); sel.sub=new Set(SUBS); home(); window.scrollTo({top:0,behavior:'smooth'}); });
+  app.querySelectorAll('.pc[data-py]').forEach(c=>c.onclick=()=>{ sel.set=null; sel.y=c.dataset.py; sel.s=new Set([+c.dataset.ps]); sel.sub=new Set(SUBS); home(); window.scrollTo({top:0,behavior:'smooth'}); });
   document.getElementById('pcopy').onclick=async e=>{ const t=progText(); let ok=false; try{ await navigator.clipboard.writeText(t); ok=true; }catch(_){}
     if(!ok){ const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); try{ ok=document.execCommand('copy'); }catch(_){} ta.remove(); }
     e.target.textContent = ok ? '복사됨 · Claude에게 붙여넣기' : '복사 실패'; };
@@ -149,8 +181,9 @@ function home(){
       const seen=new Set(store.hist.map(h=>h.date+h.title)); (s.hist||[]).forEach(h=>{ if(!seen.has(h.date+h.title)) store.hist.push(h); });
       store.hist=store.hist.slice(-50); save(); home(); }catch(_){ document.getElementById('bload').textContent='파일을 읽을 수 없음'; } };
     r.readAsText(f); };
-  app.querySelectorAll('#cY .chip').forEach(b=>b.onclick=()=>{ sel.y=b.dataset.y; sel.s=new Set([sessionsOf(sel.y)[0]]); home(); });
+  app.querySelectorAll('#cY .chip').forEach(b=>b.onclick=()=>{ sel.set=null; sel.y=b.dataset.y; sel.s=new Set([sessionsOf(sel.y)[0]]); home(); });
   app.querySelectorAll('#cS .chip').forEach(b=>b.onclick=()=>{
+    sel.set=null;
     const v=b.dataset.s;
     if(v==='all'){ sel.s=new Set(ss); }
     else { const n=+v; sel.s.has(n)&&sel.s.size>1 ? sel.s.delete(n) : sel.s.add(n); }
@@ -163,9 +196,12 @@ function home(){
     home(); });
   app.querySelectorAll('#cM [data-m]').forEach(b=>b.onclick=()=>{ sel.mode=b.dataset.m; home(); });
   document.getElementById('shuf').onclick=()=>{ sel.shuffle=!sel.shuffle; home(); };
+  app.querySelectorAll('#cSet [data-set]').forEach(b=>b.onclick=()=>{ sel.set = sel.set===b.dataset.set ? null : b.dataset.set; home(); });
   document.getElementById('start').onclick=()=>{
     const list = pool();
-    const title = `${sel.y} 제${[...sel.s].sort().join('·')}회 ${sel.sub.size===SUBS.length?'전과목':[...sel.sub].join('·')}`;
+    const subTxt = sel.sub.size===SUBS.length?'전과목':[...sel.sub].join('·');
+    if(sel.set){ startExam(list, `모든 년도 ${sel.set==='dup'?'중복 출제':'비중복'} 문제 ${subTxt}`, sel.mode, sel.shuffle, sel.set); return; }
+    const title = `${sel.y} 제${[...sel.s].sort().join('·')}회 ${subTxt}`;
     startExam(list, title, sel.mode, sel.shuffle);
   };
   document.getElementById('retry').onclick=()=>{
@@ -294,13 +330,14 @@ function renderQ(){
   <div class="exam">
     <section class="panel">
       <div class="qhead">
-        <div class="chips">${GTAG}<span class="tag">${esc(q.y)} 제${q.s}회</span><span class="tag">${esc(q.sub)} ${q.n}번</span></div>
+        <div class="chips">${GTAG}<span class="tag">${esc(q.y)} 제${q.s}회</span><span class="tag">${esc(q.sub)} ${q.n}번</span>${(ex.kind==='dup'&&q.dn>1)?`<span class="tag" style="font-weight:800">${q.dn}회 출제</span>`:''}</div>
         ${ex.end && !ex.done ? `<span class="timer" id="timer"></span>` : `<span class="small">${esc(ex.title)}</span>`}
       </div>
       ${qBody(q, (ex.cur+1)+'.')}
       <div class="guessrow">${ex.done ? (ex.guess[q.id]?'<span class="gtag">찍은 문제로 표시됨</span>':'') : `<button class="guessbtn" id="gbtn" aria-pressed="${!!ex.guess[q.id]}">${ex.guess[q.id]?'찍었음 ✓':'찍었음 (확신 없음)'}</button><span class="small">확신이 없으면 눌러 두세요</span>`}${(!ex.done && !showAns)?`<button class="skipbtn" id="sbtn" aria-pressed="${!!ex.skip[q.id]}">${ex.skip[q.id]?'모름 ✓':'전혀 모르겠음'}</button>`:''}</div>
       <div class="opts">${opts}</div>
       ${fb}
+      ${(showAns && ex.kind==='dup' && q.dw && q.dw.length>1) ? `<p class="small" style="margin:10px 0 0">출제 이력: ${q.dw.map(esc).join(' · ')}</p>` : ''}
       ${showAns ? explHTML(q) : ''}
       <div class="nav">
         <button class="btn" id="prev" ${ex.cur?'':'disabled'}>← 이전</button>
@@ -344,7 +381,7 @@ function omrGrid(){
   let h='', lastKey=null, buf=[];
   const flush=()=>{ if(buf.length) h+=`<div class="grid">${buf.join('')}</div>`; buf=[]; };
   ex.list.forEach((q,k)=>{
-    const key = ex.isRetry ? (ex.kind==='guess'?'찍은 문제':'오답') : `${q.s}회 ${q.sub}`;
+    const key = isSetKind() ? (ex.kind==='dup'?'중복 출제 문제':'비중복 문제') : (ex.isRetry ? (ex.kind==='guess'?'찍은 문제':'오답') : `${q.s}회 ${q.sub}`);
     if(key!==lastKey){ flush(); h+=`<div class="omrsub">${esc(key)}</div>`; lastKey=key; }
     const a=ex.ans[q.id]; let c='cell';
     const show = ex.done || (ex.mode==='practice'&&ex.checked[q.id]);
@@ -406,7 +443,7 @@ function finish(){
 }
 function calc(){
   const by={};
-  ex.list.forEach(q=>{ const k=ex.isRetry?(ex.kind==='guess'?'찍은 문제':'오답'):q.sub; by[k]=by[k]||{n:0,ok:0}; by[k].n++; if(ex.ans[q.id]===q.a) by[k].ok++; });
+  ex.list.forEach(q=>{ const k=isSetKind()?q.sub:(ex.isRetry?(ex.kind==='guess'?'찍은 문제':'오답'):q.sub); by[k]=by[k]||{n:0,ok:0}; by[k].n++; if(ex.ans[q.id]===q.a) by[k].ok++; });
   const ok=ex.list.filter(q=>ex.ans[q.id]===q.a).length;
   return {by, ok, score: Math.round(ok/ex.list.length*100)};
 }
