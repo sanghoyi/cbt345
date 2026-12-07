@@ -10,9 +10,10 @@ const qid = q => `${q.y}-${q.s}-${q.sub}-${q.n}`;
 DATA.forEach(q => q.id = qid(q));
 const BYID = Object.fromEntries(DATA.map(q => [q.id, q]));
 const EXPL = window.CBT_EXPL || {};
+const EN = window.CBT_EN || null;   // 영어 암기 자료 (data{급}en.js 가 있는 급수만)
 /* ---------- 중복 / 비중복 문제 묶기 (모든 년도·회차 통합) ---------- */
-const DUP_ON = ['6'].includes(String(G.g));   // 다른 급수에도 켜려면 이 목록에 급수 번호를 추가 (예: ['4','5','6'])
-let DUPQ = [], UNIQQ = [];
+const DUP_ON = ['3','6'].includes(String(G.g));   // 다른 급수에도 켜려면 이 목록에 급수 번호를 추가 (예: ['4','5','6'])
+let DUPQ = [], UNIQQ = [], ONEQ = [], ALLQ = [];
 (function buildDup(){
   if(!DUP_ON) return;
   const nz = t => String(t==null?'':t).replace(/[\s\u0001-\u0010·ㆍ.,()「」\[\]"'`~!?:;]/g,'');
@@ -33,8 +34,12 @@ let DUPQ = [], UNIQQ = [];
   const ord = (a,b)=> SUBS.indexOf(a.sub)-SUBS.indexOf(b.sub) || a.y.localeCompare(b.y) || a.s-b.s || a.n-b.n;
   DUPQ.sort((a,b)=> b.dn-a.dn || ord(a,b));   // 많이 나온 문제부터
   UNIQQ.sort(ord);
+  ONEQ = DUPQ.concat(UNIQQ).sort(ord);   // 같은 문제는 한 번만
+  ALLQ = DATA.slice().sort(ord);         // 모든 년도·회차 그대로
 })();
-const isSetKind = () => ex && (ex.kind==='dup' || ex.kind==='uniq');
+const SETQ = () => ({all:ALLQ, one:ONEQ, dup:DUPQ, uniq:UNIQQ});
+const SETNAME = {all:'전체 모아', one:'중복 제외', dup:'중복 출제', uniq:'비중복'};
+const isSetKind = () => ex && !!SETNAME[ex.kind];
 function explHTML(q){
   const e = EXPL[q.id]; if(!e) return '';
   const nl = s => fmt(s).replace(/\n/g,'<br>');
@@ -94,7 +99,7 @@ let sel = { y: years[0], s: new Set([1]), sub: new Set(SUBS), mode: 'exam', shuf
 function sessionsOf(y){ return [...new Set(DATA.filter(q => q.y === y).map(q => q.s))].sort(); }
 
 function pool(){
-  if(sel.set) return (sel.set==='dup'?DUPQ:UNIQQ).filter(q => sel.sub.has(q.sub));
+  if(sel.set) return SETQ()[sel.set].filter(q => sel.sub.has(q.sub));
   return DATA.filter(q => q.y === sel.y && sel.s.has(q.s) && sel.sub.has(q.sub));
 }
 function home(){
@@ -120,12 +125,18 @@ function home(){
         <button class="chip" aria-pressed="${sel.mode==='practice'}" data-m="practice">연습 모드 · 한 문제씩 정답 확인</button>
         <button class="chip" aria-pressed="${sel.shuffle}" id="shuf">문제 순서 섞기</button>
       </div>
-      ${DUP_ON?`<div class="chips" id="cSet" style="margin-top:8px">
-        <button class="chip" aria-pressed="${sel.set==='dup'}" data-set="dup">모든 년도 기출 · 중복 문제 풀어보기 <span class="cb">${DUPQ.length}</span></button>
-        <button class="chip" aria-pressed="${sel.set==='uniq'}" data-set="uniq">모든 년도 기출 · 비중복 문제 풀어보기 <span class="cb">${UNIQQ.length}</span></button>
+      ${DUP_ON?`<div class="label" style="margin-top:14px">모든 년도 기출 모아 풀기</div><div class="chips" id="cSet">
+        <button class="chip" aria-pressed="${sel.set==='all'}" data-set="all">전체 모아 풀기 <span class="cb">${ALLQ.length}</span></button>
+        <button class="chip" aria-pressed="${sel.set==='one'}" data-set="one">중복 제외 풀기 <span class="cb">${ONEQ.length}</span></button>
+        <button class="chip" aria-pressed="${sel.set==='dup'}" data-set="dup">2번 이상 나온 문제만 <span class="cb">${DUPQ.length}</span></button>
+        <button class="chip" aria-pressed="${sel.set==='uniq'}" data-set="uniq">한 번만 나온 문제만 <span class="cb">${UNIQQ.length}</span></button>
       </div>
-      ${sel.set?`<p class="small" style="margin:8px 0 0">${sel.set==='dup'?'2번 이상 출제된 문제':'한 번만 출제된 문제'}를 연도·회차 상관없이 한꺼번에 풉니다. 같은 문제는 한 번만 나오며, 과목은 위에서 고를 수 있습니다. 한 번 더 누르면 해제됩니다.</p>`:''}`:''}
+      ${sel.set?`<p class="small" style="margin:8px 0 0">${{all:'모든 연도·회차 문제를 그대로 모아 풉니다.',one:'모든 연도·회차 문제를 모으되 같은 문제는 한 번만 나옵니다.',dup:'2번 이상 출제된 문제를 한 번씩 풉니다.',uniq:'한 번만 출제된 문제를 풉니다.'}[sel.set]} 과목은 위에서 고를 수 있습니다. 문항이 많으니 연습 모드를 권합니다. 한 번 더 누르면 해제됩니다.</p>`:''}`:''}
       </div>
+      ${EN?`<div class="label" style="margin-top:14px">영어 암기 (안키 방식)</div><div class="chips" style="margin-bottom:12px">
+        <button class="btn warn" id="enW">단어 암기 <span class="small" style="color:inherit">${EN.w.length}장</span></button>
+        <button class="btn warn" id="enS">문장 암기 <span class="small" style="color:inherit">${EN.s.length}장</span></button>
+      </div>`:''}
       <div class="startbar">
         <button class="btn primary" id="start">시험 시작</button>
         <span class="count" id="cnt"></span>
@@ -176,7 +187,7 @@ function home(){
   document.getElementById('bload').onclick=()=>document.getElementById('bfile').click();
   document.getElementById('bfile').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader();
     r.onload=()=>{ try{ const s=JSON.parse(r.result); if(!s||typeof s!=='object') throw 0;
-      ['wrong','guess','memo','srs'].forEach(k=>Object.assign(store[k], s[k]||{}));
+      ['wrong','guess','memo','srs','srsEn'].forEach(k=>{ store[k]=Object.assign(store[k]||{}, s[k]||{}); });
       Object.entries(s.prog||{}).forEach(([k,p])=>{ const o=store.prog[k]; if(!o || (p.c||0)>(o.c||0)) store.prog[k]=p; });
       const seen=new Set(store.hist.map(h=>h.date+h.title)); (s.hist||[]).forEach(h=>{ if(!seen.has(h.date+h.title)) store.hist.push(h); });
       store.hist=store.hist.slice(-50); save(); home(); }catch(_){ document.getElementById('bload').textContent='파일을 읽을 수 없음'; } };
@@ -196,11 +207,12 @@ function home(){
     home(); });
   app.querySelectorAll('#cM [data-m]').forEach(b=>b.onclick=()=>{ sel.mode=b.dataset.m; home(); });
   document.getElementById('shuf').onclick=()=>{ sel.shuffle=!sel.shuffle; home(); };
-  app.querySelectorAll('#cSet [data-set]').forEach(b=>b.onclick=()=>{ sel.set = sel.set===b.dataset.set ? null : b.dataset.set; home(); });
+  app.querySelectorAll('#cSet [data-set]').forEach(b=>b.onclick=()=>{ sel.set = sel.set===b.dataset.set ? null : b.dataset.set; if(sel.set) sel.mode='practice'; home(); });
+  if(EN){ document.getElementById('enW').onclick=()=>enHome('w'); document.getElementById('enS').onclick=()=>enHome('s'); }
   document.getElementById('start').onclick=()=>{
     const list = pool();
     const subTxt = sel.sub.size===SUBS.length?'전과목':[...sel.sub].join('·');
-    if(sel.set){ startExam(list, `모든 년도 ${sel.set==='dup'?'중복 출제':'비중복'} 문제 ${subTxt}`, sel.mode, sel.shuffle, sel.set); return; }
+    if(sel.set){ startExam(list, `모든 년도 ${SETNAME[sel.set]} ${subTxt}`, sel.mode, sel.shuffle, sel.set); return; }
     const title = `${sel.y} 제${[...sel.s].sort().join('·')}회 ${subTxt}`;
     startExam(list, title, sel.mode, sel.shuffle);
   };
@@ -330,14 +342,14 @@ function renderQ(){
   <div class="exam">
     <section class="panel">
       <div class="qhead">
-        <div class="chips">${GTAG}<span class="tag">${esc(q.y)} 제${q.s}회</span><span class="tag">${esc(q.sub)} ${q.n}번</span>${(ex.kind==='dup'&&q.dn>1)?`<span class="tag" style="font-weight:800">${q.dn}회 출제</span>`:''}</div>
+        <div class="chips">${GTAG}<span class="tag">${esc(q.y)} 제${q.s}회</span><span class="tag">${esc(q.sub)} ${q.n}번</span>${((ex.kind==='dup'||ex.kind==='one')&&q.dn>1)?`<span class="tag" style="font-weight:800">${q.dn}회 출제</span>`:''}</div>
         ${ex.end && !ex.done ? `<span class="timer" id="timer"></span>` : `<span class="small">${esc(ex.title)}</span>`}
       </div>
       ${qBody(q, (ex.cur+1)+'.')}
       <div class="guessrow">${ex.done ? (ex.guess[q.id]?'<span class="gtag">찍은 문제로 표시됨</span>':'') : `<button class="guessbtn" id="gbtn" aria-pressed="${!!ex.guess[q.id]}">${ex.guess[q.id]?'찍었음 ✓':'찍었음 (확신 없음)'}</button><span class="small">확신이 없으면 눌러 두세요</span>`}${(!ex.done && !showAns)?`<button class="skipbtn" id="sbtn" aria-pressed="${!!ex.skip[q.id]}">${ex.skip[q.id]?'모름 ✓':'전혀 모르겠음'}</button>`:''}</div>
       <div class="opts">${opts}</div>
       ${fb}
-      ${(showAns && ex.kind==='dup' && q.dw && q.dw.length>1) ? `<p class="small" style="margin:10px 0 0">출제 이력: ${q.dw.map(esc).join(' · ')}</p>` : ''}
+      ${(showAns && (ex.kind==='dup'||ex.kind==='one') && q.dw && q.dw.length>1) ? `<p class="small" style="margin:10px 0 0">출제 이력: ${q.dw.map(esc).join(' · ')}</p>` : ''}
       ${showAns ? explHTML(q) : ''}
       <div class="nav">
         <button class="btn" id="prev" ${ex.cur?'':'disabled'}>← 이전</button>
@@ -381,7 +393,7 @@ function omrGrid(){
   let h='', lastKey=null, buf=[];
   const flush=()=>{ if(buf.length) h+=`<div class="grid">${buf.join('')}</div>`; buf=[]; };
   ex.list.forEach((q,k)=>{
-    const key = isSetKind() ? (ex.kind==='dup'?'중복 출제 문제':'비중복 문제') : (ex.isRetry ? (ex.kind==='guess'?'찍은 문제':'오답') : `${q.s}회 ${q.sub}`);
+    const key = isSetKind() ? q.sub : (ex.isRetry ? (ex.kind==='guess'?'찍은 문제':'오답') : `${q.s}회 ${q.sub}`);
     if(key!==lastKey){ flush(); h+=`<div class="omrsub">${esc(key)}</div>`; lastKey=key; }
     const a=ex.ans[q.id]; let c='cell';
     const show = ex.done || (ex.mode==='practice'&&ex.checked[q.id]);
@@ -692,6 +704,133 @@ function cardEnd(){
   document.getElementById('cBack').onclick=cardHome;
   document.getElementById('cHome').onclick=home;
   cs=null; window.scrollTo(0,0);
+}
+
+/* ---------- 영어 단어·문장 암기 (안키 방식) ---------- */
+// store.srsEn[key] = {iv: 복습 간격(일), ease: 늘어나는 배수, due: 다음 복습 시각}
+if(!store.srsEn) store.srsEn = {};
+let enSize = 20, enS = null;
+const enName = k => k==='w' ? '단어 암기' : '문장 암기';
+function enCards(kind){
+  return kind==='w' ? EN.w.map(w=>({key:'w:'+w.w, w})) : EN.s.filter(s=>BYID[s.id]).map(s=>({key:'s:'+s.id, s}));
+}
+function enSplit(kind){
+  const all=enCards(kind), now=Date.now();
+  const due=all.filter(c=>store.srsEn[c.key] && store.srsEn[c.key].due<=now).sort((a,b)=>store.srsEn[a.key].due-store.srsEn[b.key].due);
+  const fresh=all.filter(c=>!store.srsEn[c.key]);
+  return {all, due, fresh};
+}
+function enHome(kind){
+  clearInterval(tick); enS=null;
+  const {all,due,fresh}=enSplit(kind);
+  const today = due.concat(fresh).slice(0, enSize||undefined);
+  const solid = all.filter(c=>(store.srsEn[c.key]?.iv||0)>=7).length;
+  const next = all.map(c=>store.srsEn[c.key]?.due).filter(d=>d>Date.now()).sort((a,b)=>a-b)[0];
+  app.innerHTML = `
+  <section class="panel cardhome">
+    <div class="label">${GN} 영어 ${enName(kind)}</div>
+    <p class="small" style="margin-top:0">${kind==='w'?'앞면은 영어 단어, 뒷면은 한국어 뜻과 그 단어가 나온 기출 문장입니다. 자주 나온 단어부터 나옵니다.':'앞면은 영어 문제와 보기, 뒷면은 한국어 해석과 정답(영어 답은 뜻까지)입니다. 같은 문제는 한 번만 넣었습니다.'}</p>
+    <div class="field"><div class="label">한 번에 몇 장</div><div class="chips">
+      ${[[10,'10장'],[20,'20장'],[40,'40장'],[0,'전부']].map(([n,t])=>`<button class="chip" aria-pressed="${enSize===n}" data-n="${n}">${t}</button>`).join('')}
+    </div></div>
+    <div class="stats">
+      <div class="stat"><b>${due.length}</b><span>복습할 카드</span></div>
+      <div class="stat"><b>${fresh.length}</b><span>아직 안 본 카드</span></div>
+      <div class="stat"><b>${solid}</b><span>7일 이상 간격</span></div>
+      <div class="stat"><b>${all.length}</b><span>전체</span></div>
+    </div>
+    <div class="startbar">
+      <button class="btn warn big-btn" id="eStart" ${today.length?'':'disabled'}>암기 시작 (${today.length}장)</button>
+      <button class="btn" id="eOther">${enName(kind==='w'?'s':'w')}로</button>
+      <button class="btn" id="eBack">시험 화면으로</button>
+    </div>
+    ${today.length?'':`<p class="tip">지금 볼 카드가 없습니다.${next?` 다음 카드는 ${dueLabel(next)} 나옵니다.`:''}</p>`}
+  </section>`;
+  app.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{ enSize=+b.dataset.n; enHome(kind); });
+  document.getElementById('eStart').onclick=()=>{ enS={kind, queue:today.slice(), total:today.length, done:0, lapsed:{}, shown:false}; enRender(); };
+  document.getElementById('eOther').onclick=()=>enHome(kind==='w'?'s':'w');
+  document.getElementById('eBack').onclick=home;
+  window.scrollTo(0,0);
+}
+function enNext(key, r){
+  const o=store.srsEn[key], lapsed=enS.lapsed[key];
+  if(!o || lapsed) return {hard:1, good:lapsed?1:3, easy:lapsed?3:7}[r];
+  const ease=o.ease||2.5, hard=Math.max(o.iv+1, Math.round(o.iv*1.2)), good=Math.max(hard+1, Math.round(o.iv*ease));
+  return Math.min(365, {hard, good, easy:Math.max(good+1, Math.round(o.iv*ease*1.3))}[r]);
+}
+function enOpts(q){ return `<ul class="nopts">${q.o.map((_,i)=>`<li>${MKC[i]} ${optText(q,i)}</li>`).join('')}</ul>`; }
+function enFront(c){
+  if(c.w) return `<p style="font-size:2rem;font-weight:700;text-align:center;margin:34px 0;overflow-wrap:anywhere">${esc(c.w.w)}</p>`;
+  const q=BYID[c.s.id];
+  return qBody(q,'Q.') + (q.full?'':enOpts(q));
+}
+function enBack(c){
+  const box='margin-top:14px;border-top:2px solid var(--navy);padding-top:14px';
+  if(c.w){
+    const w=c.w, q=BYID[w.id], s=EN.s.find(x=>x.id===w.id);
+    const hi = h => h.replace(new RegExp(w.p,'gi'), m=>`<b style="color:var(--omr)">${m}</b>`);
+    return `<div style="${box}">
+      <p style="font-size:1.5rem;font-weight:700;text-align:center;margin:0 0 16px;color:var(--navy)">${esc(w.m)}</p>
+      ${q?`<div class="label">이 단어가 나온 문장 · ${esc(q.y)} 제${q.s}회 ${q.n}번</div>
+      <p style="white-space:pre-line;margin:0 0 6px">${hi(fmt(q.q))}</p>
+      ${w.o?`<p style="margin:0 0 6px">보기: ${hi(fmt(w.o))}</p>`:''}
+      <p class="small" style="margin:0 0 6px">정답: ${optText(q,q.a)}</p>
+      ${s?`<p class="small" style="margin:0">해석: ${esc(s.ko)}</p>`:''}`:''}
+    </div>`;
+  }
+  const s=c.s, q=BYID[s.id], e=EXPL[q.id]||{};
+  return `<div style="${box}">
+    <div class="label">해석</div><p style="white-space:pre-line;margin:0 0 14px">${esc(s.ko)}</p>
+    <div class="label">정답</div>
+    <p class="feedback ok" style="margin:0 0 4px">${MKC[q.a]} ${q.full?'':optText(q,q.a)}</p>
+    ${s.am?`<p style="margin:0 0 8px"><b>뜻</b> ${esc(s.am)}</p>`:''}
+    ${e.t?`<div class="extip" style="margin-top:10px"><b>암기</b> ${fmt(e.t)}</div>`:''}
+    ${e.c?`<div class="exchk">⚠ ${fmt(e.c)}</div>`:''}
+    <p class="small" style="margin:10px 0 0">${esc(q.y)} 제${q.s}회 영어 ${q.n}번${s.n>1?` · 같은 문제 ${s.n}회 출제`:''}</p>
+  </div>`;
+}
+function enRender(){
+  const c=enS.queue[0];
+  if(!c) return enEnd();
+  const days = r => `${enNext(c.key,r)}일 뒤`;
+  app.innerHTML = `
+  <section class="panel card">
+    <div class="cprog"><div class="cbar"><span style="width:${Math.round(enS.done/enS.total*100)}%"></span></div>
+      <span class="small">끝낸 카드 <b>${enS.done}</b> / ${enS.total}</span>
+      <button class="btn small-btn" id="eQuit">그만하기</button></div>
+    <div class="chips">${GTAG}<span class="tag">영어 ${enName(enS.kind)}</span></div>
+    ${enFront(c)}
+    ${enS.shown ? `${enBack(c)}
+      <div class="rate" style="grid-template-columns:repeat(4,1fr)">
+        <button class="rbtn again" data-r="again"><b>다시</b><small>곧 다시</small></button>
+        <button class="rbtn hard" data-r="hard"><b>어려움</b><small>${days('hard')}</small></button>
+        <button class="rbtn good" data-r="good"><b>알맞음</b><small>${days('good')}</small></button>
+        <button class="rbtn good" data-r="easy"><b>쉬움</b><small>${days('easy')}</small></button>
+      </div>`
+      : `<div class="startbar" style="margin-top:18px"><button class="btn primary big-btn" id="eFlip" style="width:100%">뒤집기 · 답 보기</button></div>`}
+  </section>`;
+  const f=document.getElementById('eFlip'); if(f) f.onclick=()=>{ enS.shown=true; enRender(); };
+  app.querySelectorAll('.rbtn').forEach(b=>b.onclick=()=>enRate(b.dataset.r));
+  document.getElementById('eQuit').onclick=enEnd;
+}
+function enRate(r){
+  const c=enS.queue.shift(), o=store.srsEn[c.key]||{iv:0, ease:2.5};
+  if(r==='again'){
+    enS.lapsed[c.key]=true;
+    store.srsEn[c.key]={iv:0, ease:Math.max(1.3,o.ease-0.2), due:Date.now()};
+    enS.queue.splice(Math.min(3,enS.queue.length),0,c);
+  } else {
+    const iv=enNext(c.key,r);
+    const ease=Math.max(1.3, o.ease + (r==='hard'?-0.15:r==='easy'?0.15:0));
+    store.srsEn[c.key]={iv, ease, due:Date.now()+iv*DAY};
+    enS.done++;
+  }
+  save(); enS.shown=false; enRender(); window.scrollTo(0,0);
+}
+function enEnd(){
+  const {kind,done,total}=enS;
+  enHome(kind);
+  app.insertAdjacentHTML('afterbegin', `<div class="panel" style="max-width:760px;margin:0 auto 14px"><b>${done}장 끝냈습니다</b> <span class="small">(${total}장 중)</span></div>`);
 }
 
 document.getElementById('goHome').onclick=()=>{clearInterval(tick);home();};
